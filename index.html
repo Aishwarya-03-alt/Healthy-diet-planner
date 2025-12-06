@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Healthy Diet Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+body{font-family:'Poppins',sans-serif;margin:0;background:linear-gradient(120deg,#a8edea,#fed6e3);color:#222;}
+.container{max-width:1100px;margin:24px auto;padding:18px;}
+header{text-align:center;margin-bottom:12px}
+h1{margin:0;font-size:26px}
+p.lead{margin:6px 0;color:#555}
+.page{display:none}
+.active{display:block}
+input,select{margin:6px 0;padding:6px;border-radius:6px;border:1px solid #ccc;width:95%;}
+.btn{padding:9px 14px;border:none;border-radius:8px;background:#06d6a0;color:#fff;cursor:pointer}
+.btn:hover{opacity:.85}
+.btn.ghost{background:transparent;border:1px solid #ccc;color:#111}
+.note{font-size:13px;color:#777;text-align:center;margin-top:6px}
+.days-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:12px}
+.day-card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,.06);display:flex;flex-direction:column}
+.day-card h3{margin:0 0 6px;font-size:18px}
+.slot{background:#f6f7fb;margin:6px 0;padding:8px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:14px}
+.slot .meta{font-size:12px;color:#777}
+.slot .actions button{margin-left:6px;padding:5px 8px;border-radius:6px;font-size:12px;cursor:pointer}
+.swap{background:#ff5722;color:#fff}
+.done{background:#06b6d4;color:#fff}
+.day-total{margin-top:auto;padding-top:8px;border-top:1px dashed #eee;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.panel{background:#fff;border-radius:10px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,.04);margin-top:14px}
+ul{margin:8px 0 0 18px;padding:0}
+li{margin-bottom:6px;cursor:pointer}
+.warning{color:#a94442;background:#fff0f0;padding:8px;border-radius:8px;border:1px solid #f3c6c6;margin-top:8px}
+.modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.6);display:none;justify-content:center;align-items:center}
+.modal-content{background:#fff;padding:20px;border-radius:12px;max-width:500px;width:90%;box-shadow:0 8px 20px rgba(0,0,0,.2);text-align:left}
+.modal-content h3{margin-top:0}
+.close{float:right;font-size:20px;cursor:pointer;color:#333}
+.tip-box{background:#eafcf3;padding:12px;border-radius:10px;margin-top:10px;text-align:center}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<header>
+<h1>Healthy Diet Planner</h1>
+<p class="lead">Plan smart, stay motivated, and track your healthy meals daily.</p>
+</header>
+
+<!-- Welcome Page -->
+<div id="welcome" class="page active">
+  <div class="panel" style="text-align:center">
+    <h2>Welcome 🌿</h2>
+    <p class="note">Start your journey towards better hair, skin, fitness, and overall health.</p>
+    <button class="btn" onclick="showPage('login')">Start Now</button>
+  </div>
+</div>
+
+<!-- Login Page -->
+<div id="login" class="page">
+  <div class="panel" style="text-align:center">
+    <h2>Login</h2>
+    <input id="userEmail" type="email" placeholder="Enter your email"><br>
+    <input id="password" type="password" placeholder="Password"><br>
+    <button class="btn" onclick="doLogin()">Continue</button>
+    <button class="btn ghost" onclick="showPage('welcome')">Back</button>
+  </div>
+</div>
+
+<!-- Planner Page -->
+<div id="planner" class="page">
+  <div class="panel">
+    <label>Goal: 
+      <select id="goalSelect">
+        <option value="hair">Hair Health</option>
+        <option value="skin">Skin Health</option>
+        <option value="weightloss">Weight Loss</option>
+        <option value="weightgain">Weight Gain</option>
+        <option value="bodybuild">Bodybuilding</option>
+      </select>
+    </label>
+    <label>Daily Budget ₹:
+      <input type="number" id="dailyBudget" value="300" min="100" max="2000">
+    </label>
+    <button class="btn" onclick="generateWeek()">Generate 7-Day Plan</button>
+  </div>
+
+  <div id="daysGrid" class="days-grid"></div>
+
+  <div class="panel">
+    <h3>Leftover Suggestions</h3>
+    <ul id="leftoversList"></ul>
+  </div>
+
+  <div class="panel tip-box">
+    <h3>Daily Motivation</h3>
+    <p id="tipText">"Your gut health is the root of your confidence — nourish it daily."</p>
+    <button class="btn ghost" onclick="nextTip()">Next Tip</button>
+  </div>
+</div>
+
+<!-- Modal -->
+<div id="leftoverModal" class="modal">
+  <div class="modal-content">
+    <span class="close" onclick="closeModal()">&times;</span>
+    <h3 id="modalMeal"></h3>
+    <ul id="modalIdeas"></ul>
+  </div>
+</div>
+
+<script>
+/* ====== Data & Globals ====== */
+const days=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const tips=[
+ "Small steps daily = big results.",
+ "Hydrate to energize your mind.",
+ "Whole foods nourish your skin.",
+ "Fiber boosts digestive health.",
+ "Protein keeps you full longer."
+];
+
+let tipIndex=0;
+let leftovers=[];
+let weekData = {}; // global week plan state
+
+/* REALISTIC CALORIE DATA (averages; units: kcal per meal-portion) */
+const caloriesDB={
+ "Oats+Milk+Almonds+Banana":420,
+ "Vegetable Dalia Porridge":230,
+ "Poha+Peanuts+Lemon":280,
+ "Vegetable Upma+Coconut Chutney":310,
+ "Oats+Milk+Fruits":350,
+ "Besan Chilla+Mint Chutney":260,
+ "Brown Rice+Moong Dal+Spinach":450,
+ "Quinoa Salad+Chickpeas":380,
+ "Veg Pulao+Raita":430,
+ "Brown Rice+Mixed Veg+Curd":410,
+ "Quinoa+Stir Fry Veggies":390,
+ "Sprouts Salad":150,
+ "Mixed Nuts+Apple":300,
+ "Fruit Bowl":130,
+ "Carrot+Cucumber+Hummus":220,
+ "Mixed Seeds":190,
+ "Protein Shake+Nuts":320,
+ "Banana Peanut Smoothie":430,
+ "Grilled Paneer+Roti+Salad":500,
+ "Palak Paneer+Roti":480,
+ "Lentil Soup+Multigrain Bread":300,
+ "Paneer Bhurji+Roti":440,
+ "Veg Stir Fry+Chapati":310,
+ "Grilled Veg+Chapati":280,
+ "Paneer Stir Fry+Roti":430,
+ "Egg Omelette+Toast":320,
+ "Paneer Sandwich":350,
+ "Rajma Chawal":510,
+ "Chicken Curry+Rice":620,
+ "Egg Bhurji+Chapati":420,
+ "Grilled Chicken+Rice+Veggies":650,
+ "Egg Curry+Rice":550,
+ "Protein Shake+Banana":380,
+ "Millet Khichdi":360
+};
+
+/* Meal pools */
+const meals={
+ hair:[{
+   breakfast:["Oats+Milk+Almonds+Banana","Vegetable Dalia Porridge","Poha+Peanuts+Lemon"],
+   lunch:["Brown Rice+Moong Dal+Spinach","Quinoa Salad+Chickpeas","Veg Pulao+Raita"],
+   snack:["Sprouts Salad","Mixed Nuts+Apple","Fruit Bowl"],
+   dinner:["Grilled Paneer+Roti+Salad","Palak Paneer+Roti","Lentil Soup+Multigrain Bread"]
+ }],
+ skin:[{
+   breakfast:["Vegetable Upma+Coconut Chutney","Oats+Milk+Fruits","Besan Chilla+Mint Chutney"],
+   lunch:["Veg Pulao+Raita","Brown Rice+Mixed Veg+Curd","Quinoa+Stir Fry Veggies"],
+   snack:["Carrot+Cucumber+Hummus","Fruit Bowl","Mixed Nuts+Apple"],
+   dinner:["Paneer Bhurji+Roti","Veg Stir Fry+Chapati","Lentil Soup+Multigrain Bread"]
+ }],
+ weightloss:[{
+   breakfast:["Oats+Milk+Fruits","Poha+Peanuts+Lemon","Besan Chilla+Mint Chutney"],
+   lunch:["Quinoa Salad+Chickpeas","Brown Rice+Moong Dal+Spinach","Millet Khichdi"],
+   snack:["Sprouts Salad","Fruit Bowl","Mixed Seeds"],
+   dinner:["Grilled Veg+Chapati","Lentil Soup+Salad","Paneer Stir Fry+Roti"]
+ }],
+ weightgain:[{
+   breakfast:["Oats+Milk+Almonds+Banana","Egg Omelette+Toast","Paneer Sandwich"],
+   lunch:["Chicken Curry+Rice","Paneer Bhurji+Roti","Rajma Chawal"],
+   snack:["Protein Shake+Nuts","Banana Peanut Smoothie","Mixed Nuts+Apple"],
+   dinner:["Paneer Stir Fry+Roti","Chicken Curry+Rice","Egg Bhurji+Chapati"]
+ }],
+ bodybuild:[{
+   breakfast:["Egg Omelette+Toast","Protein Shake+Banana","Paneer Sandwich"],
+   lunch:["Grilled Chicken+Rice+Veggies","Paneer Bhurji+Roti","Rajma Chawal"],
+   snack:["Mixed Nuts+Apple","Protein Shake+Nuts","Fruit Bowl"],
+   dinner:["Grilled Chicken+Rice+Veggies","Paneer Stir Fry+Roti","Egg Curry+Rice"]
+ }]
+};
+
+/* ====== UI Helpers ====== */
+function showPage(id){
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+ document.getElementById(id).classList.add('active');
+}
+function doLogin(){
+ if(document.getElementById('userEmail').value) showPage('planner');
+ else alert("Enter email to continue");
+}
+function nextTip(){
+ tipIndex=(tipIndex+1)%tips.length;
+ document.getElementById("tipText").textContent=tips[tipIndex];
+}
+setInterval(nextTip,25000);
+
+/* ====== Core: generate, swap, done, leftovers ====== */
+function generateWeek(){
+ const goal=document.getElementById("goalSelect").value;
+ const budget=parseInt(document.getElementById("dailyBudget").value)||300;
+ const grid=document.getElementById("daysGrid");
+ grid.innerHTML="";
+ weekData = {}; // reset weekly plan
+
+ days.forEach(day=>{
+   const card=document.createElement("div");
+   card.className="day-card";
+   card.innerHTML=`<h3>${day}</h3>`;
+
+   let totalCost=0;
+   let totalCal=0;
+
+   weekData[day]={};
+
+   ["breakfast","lunch","snack","dinner"].forEach(slot=>{
+     const pickList = meals[goal][0][slot];
+     const meal = pickList[Math.floor(Math.random()*pickList.length)];
+     const cost = Math.floor(Math.random()*(70-30)+30); // simple cost model
+     const cal = caloriesDB[meal] || 300; // fallback if missing
+
+     weekData[day][slot] = { name: meal, cost: cost, cal: cal };
+     totalCost += cost;
+     totalCal += cal;
+
+     const div = document.createElement("div");
+     div.className = "slot";
+     div.innerHTML = `
+       <div>
+         <strong>${slot}</strong>
+         <div class="meta">${meal}</div>
+       </div>
+       <div class="actions">
+         <div class="meta">₹${cost} | ${cal} kcal</div>
+         <button class="swap" onclick="swapMeal('${day}','${slot}','${goal}')">Swap</button>
+         <button class="done" onclick="markDone('${day}','${slot}')">Done</button>
+       </div>`;
+     card.appendChild(div);
+   });
+
+   card.innerHTML += `<div class="day-total"><span>Total Cost:</span><span>₹${totalCost}</span></div>`;
+   card.innerHTML += `<div class="day-total"><span>Total Calories:</span><span>${totalCal} kcal</span></div>`;
+
+   if(totalCal < 1200) card.innerHTML += `<div class="warning">Calories low for the day (${totalCal} kcal).</div>`;
+   if(totalCal > 2600) card.innerHTML += `<div class="warning">Calories high for the day (${totalCal} kcal).</div>`;
+   if(totalCost > budget) card.innerHTML += `<div class="warning">Budget ₹${budget} is less than today's meals (₹${totalCost}).</div>`;
+
+   grid.appendChild(card);
+ });
+}
+
+/* Swap a single meal (keeps random but different item) */
+function swapMeal(day,slot,goal){
+ // ensure weekData exists
+ if(!weekData || !weekData[day] || !weekData[day][slot]) {
+   generateWeek();
+   return;
+ }
+
+ const options = meals[goal][0][slot];
+ const current = weekData[day][slot].name;
+ const alternatives = options.filter(m => m !== current);
+ if(alternatives.length === 0) return;
+
+ const newMeal = alternatives[Math.floor(Math.random() * alternatives.length)];
+ const newCost = Math.floor(Math.random()*(70-30)+30);
+ const newCal = caloriesDB[newMeal] || 300;
+
+ weekData[day][slot] = { name: newMeal, cost: newCost, cal: newCal };
+ // regenerate UI from weekData to reflect swap (generateWeek uses random picks, so we render card-by-card)
+ renderFromWeekData();
+}
+
+/* Render UI from current weekData (keeps user swaps) */
+function renderFromWeekData(){
+ const grid=document.getElementById("daysGrid");
+ grid.innerHTML="";
+
+ days.forEach(day=>{
+   const card=document.createElement("div");
+   card.className="day-card";
+   card.innerHTML=`<h3>${day}</h3>`;
+
+   let totalCost=0;
+   let totalCal=0;
+
+   if(!weekData[day]) weekData[day] = {};
+
+   ["breakfast","lunch","snack","dinner"].forEach(slot=>{
+     // if missing (e.g., user edited), pick a random fallback
+     if(!weekData[day][slot]) {
+       const goal=document.getElementById("goalSelect").value;
+       const pickList = meals[goal][0][slot];
+       const meal = pickList[Math.floor(Math.random()*pickList.length)];
+       weekData[day][slot] = { name: meal, cost: Math.floor(Math.random()*(70-30)+30), cal: caloriesDB[meal] || 300 };
+     }
+
+     const info = weekData[day][slot];
+     totalCost += info.cost;
+     totalCal += info.cal;
+
+     const div = document.createElement("div");
+     div.className = "slot";
+     div.innerHTML = `
+       <div>
+         <strong>${slot}</strong>
+         <div class="meta">${info.name}</div>
+       </div>
+       <div class="actions">
+         <div class="meta">₹${info.cost} | ${info.cal} kcal</div>
+         <button class="swap" onclick="swapMeal('${day}','${slot}','${document.getElementById('goalSelect').value}')">Swap</button>
+         <button class="done" onclick="markDone('${day}','${slot}')">Done</button>
+       </div>`;
+     card.appendChild(div);
+   });
+
+   card.innerHTML += `<div class="day-total"><span>Total Cost:</span><span>₹${totalCost}</span></div>`;
+   card.innerHTML += `<div class="day-total"><span>Total Calories:</span><span>${totalCal} kcal</span></div>`;
+
+   const budget=parseInt(document.getElementById("dailyBudget").value)||300;
+   if(totalCal < 1200) card.innerHTML += `<div class="warning">Calories low for the day (${totalCal} kcal).</div>`;
+   if(totalCal > 2600) card.innerHTML += `<div class="warning">Calories high for the day (${totalCal} kcal).</div>`;
+   if(totalCost > budget) card.innerHTML += `<div class="warning">Budget ₹${budget} is less than today's meals (₹${totalCost}).</div>`;
+
+   grid.appendChild(card);
+ });
+}
+
+/* Leftover ideas (simple) */
+function getIdeas(meal){
+ let arr=[];
+ const m=meal.toLowerCase();
+ if(m.includes("paneer")) arr=["Paneer wrap","Paneer salad bowl","Paneer tikka"];
+ if(m.includes("rice")) arr.push("Fried rice","Rice cutlets","Rice bowl");
+ if(m.includes("fruit")||m.includes("banana")||m.includes("apple")) arr.push("Smoothie","Fruit yogurt bowl","Fruit oats");
+ if(arr.length===0) arr.push("Use in wraps","Add to salads","Turn into a soup/stir-fry");
+ return arr;
+}
+
+/* Mark meal as done and store leftover idea */
+function markDone(day,slot){
+ if(!weekData || !weekData[day] || !weekData[day][slot]) return;
+ const info = weekData[day][slot];
+ leftovers.unshift({ meal: info.name, cal: info.cal, ideas: getIdeas(info.name) });
+ if(leftovers.length>12) leftovers.pop();
+ renderLeftovers();
+}
+
+/* Render leftover list */
+function renderLeftovers(){
+ const ul=document.getElementById("leftoversList");
+ ul.innerHTML="";
+ leftovers.forEach(item=>{
+   const li=document.createElement("li");
+   li.textContent = `${item.meal} (${item.cal} kcal) — click for ideas`;
+   li.onclick = () => openModal(item.meal, item.ideas);
+   ul.appendChild(li);
+ });
+}
+
+/* Modal open/close */
+function openModal(meal, ideas){
+ document.getElementById("modalMeal").textContent = "Reuse ideas for: " + meal;
+ const ul=document.getElementById("modalIdeas");
+ ul.innerHTML = "";
+ ideas.forEach(i=>{
+   const li=document.createElement("li");
+   li.textContent = i;
+   ul.appendChild(li);
+ });
+ document.getElementById("leftoverModal").style.display = "flex";
+}
+function closeModal(){
+ document.getElementById("leftoverModal").style.display = "none";
+}
+
+/* Initialize */
+generateWeek();
+</script>
+
+</body>
+</html>
